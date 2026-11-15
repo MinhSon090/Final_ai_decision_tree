@@ -18,7 +18,13 @@ from sklearn.metrics import (
     roc_auc_score,
     roc_curve,
 )
-from sklearn.model_selection import StratifiedKFold, cross_validate, learning_curve, train_test_split
+from sklearn.model_selection import (
+    RepeatedStratifiedKFold,
+    StratifiedKFold,
+    cross_validate,
+    learning_curve,
+    train_test_split,
+)
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.tree import DecisionTreeClassifier, plot_tree
@@ -28,7 +34,7 @@ from dataloader import load_data
 from result_writer import save_sample_results, save_summary
 
 
-def build_model(X, max_depth=None):
+def build_model(X, max_depth=None, min_samples_leaf=1, ccp_alpha=0.0):
     categorical = X.select_dtypes(include="object").columns
     numeric = X.columns.difference(categorical)
     preprocess = ColumnTransformer(
@@ -41,17 +47,34 @@ def build_model(X, max_depth=None):
         [
             ("preprocess", preprocess),
             ("tree", DecisionTreeClassifier(
-                random_state=42, max_depth=max_depth, class_weight="balanced"
+                random_state=42,
+                max_depth=max_depth,
+                min_samples_leaf=min_samples_leaf,
+                ccp_alpha=ccp_alpha,
+                class_weight="balanced",
             )),
         ]
     )
 
 
-def main(subject, max_depth):
+def main(
+    subject,
+    max_depth,
+    folds=5,
+    repeats=1,
+    min_samples_leaf=1,
+    ccp_alpha=0.0,
+    output_dir="outputs",
+):
     X, y = load_data(subject)
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, stratify=y, random_state=42)
-    model = build_model(X_train, max_depth)
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=42)
+    model = build_model(X_train, max_depth, min_samples_leaf, ccp_alpha)
+    if repeats == 1:
+        cv = StratifiedKFold(n_splits=folds, shuffle=True, random_state=42)
+        cv_label = f"{folds}-fold CV"
+    else:
+        cv = RepeatedStratifiedKFold(n_splits=folds, n_repeats=repeats, random_state=42)
+        cv_label = f"{repeats}x repeated {folds}-fold CV"
     scoring = {
         "accuracy": "accuracy",
         "precision": make_scorer(precision_score, pos_label=0, zero_division=0),
@@ -108,7 +131,7 @@ def main(subject, max_depth):
 
     print(f"Dataset: {subject} | samples: {len(X)} | pass rate: {y.mean():.1%}")
     print(
-        f"5-fold CV: accuracy={cv_scores['accuracy'].mean():.3f} "
+        f"{cv_label}: accuracy={cv_scores['accuracy'].mean():.3f} "
         f"+/- {cv_scores['accuracy'].std():.3f}, "
         f"F1(Fail)={cv_scores['f1'].mean():.3f} +/- {cv_scores['f1'].std():.3f}"
     )
@@ -119,9 +142,11 @@ def main(subject, max_depth):
         f"PR-AUC={extra_scores['test probability']['pr_auc']:.3f}"
     )
 
-    output_dir = Path("outputs")
-    output_dir.mkdir(exist_ok=True)
-    summary_path = save_summary(subject, cv_scores, test_scores, output_dir, extra_scores)
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    summary_path = save_summary(
+        subject, cv_scores, test_scores, output_dir, extra_scores, cv_label
+    )
     samples_path = save_sample_results(subject, X_test, y_test, prediction, probabilities, output_dir)
     print(f"CSV summary: {summary_path}")
     print(f"CSV samples: {samples_path}")
@@ -192,6 +217,11 @@ def main(subject, max_depth):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Student performance classification")
     parser.add_argument("--subject", choices=["mat", "por", "both"], default="both")
+    parser.add_argument("--folds", type=int, default=10)
+    parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--max-depth", type=int, default=None)
+    parser.add_argument("--min-samples-leaf", type=int, default=1)
+    parser.add_argument("--ccp-alpha", type=float, default=0.0)
+    parser.add_argument("--output-dir", default="outputs")
     args = parser.parse_args()
-    main(args.subject, args.max_depth)
+    main(args.subject, args.max_depth, args.folds, args.repeats, args.min_samples_leaf, args.ccp_alpha, args.output_dir)

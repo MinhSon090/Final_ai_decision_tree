@@ -3,13 +3,15 @@ from pathlib import Path
 import pandas as pd
 
 
-def save_summary(subject, cv_scores, test_scores, output_dir, extra_scores=None):
+def save_summary(
+    subject, cv_scores, test_scores, output_dir, extra_scores=None, cv_label="5-fold CV"
+):
     rows = []
     for metric, values in cv_scores.items():
         rows.append(
             {
                 "dataset": subject,
-                "evaluation": "5-fold CV",
+                "evaluation": cv_label,
                 "metric": metric,
                 "mean": values.mean(),
                 "std": values.std(),
