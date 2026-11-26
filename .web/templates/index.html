@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Decision Tree Studio — Interactive Classification &amp; Comparison</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand-block">
+      <div class="brand-mark" aria-hidden="true">DT</div>
+      <div class="brand-text">
+        <h1 class="brand-title">Decision Tree Studio</h1>
+        <p class="brand-subtitle">Transparent classification modeling, leakage-safe validation &amp; plain-English insights</p>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <span id="header-status" class="header-status">0 datasets · 0 trained</span>
+      <button id="btn-load-samples" type="button" class="btn btn-secondary">Load UCI Samples</button>
+      <button id="btn-train-all" type="button" class="btn btn-primary" disabled>Train All</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <aside class="app-sidebar" aria-label="Dataset and Decision Tree Configuration">
+      <!-- 1. Upload & Dataset Queue -->
+      <section class="sidebar-section">
+        <div class="sidebar-section-header">
+          <div>
+            <h2 class="section-kicker">01 · Datasets</h2>
+            <p class="section-subtitle">Upload one or more CSV tables to inspect and compare.</p>
+          </div>
+          <span id="dataset-count" class="count-badge">0</span>
+        </div>
+
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload CSV files">
+          <input id="file-input" type="file" accept=".csv" multiple hidden>
+          <div class="dropzone-icon" aria-hidden="true">↑</div>
+          <div class="dropzone-title">Drop CSV files here or click to browse</div>
+          <div class="dropzone-hint">Supports multiple tabular datasets (.csv)</div>
+        </div>
+        <div id="upload-feedback" class="upload-feedback" aria-live="polite"></div>
+
+        <div id="dataset-list" class="dataset-list" aria-label="Queued datasets"></div>
+      </section>
+
+      <!-- 2. Selected Dataset Configuration -->
+      <section id="dataset-config-panel" class="sidebar-section is-hidden">
+        <div class="sidebar-section-header">
+          <div class="min-w-0">
+            <h2 class="section-kicker">02 · Target &amp; Columns</h2>
+            <p id="config-dataset-name" class="config-dataset-name">No dataset selected</p>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="select-target" class="field-label">Target column (what to predict)</label>
+            <span id="target-summary-badge" class="status-pill pending">—</span>
+          </div>
+          <select id="select-target" class="control-input"></select>
+        </div>
+
+        <div id="binarize-wrap" class="field-group is-hidden">
+          <label class="checkbox-row" for="chk-binarize">
+            <input id="chk-binarize" type="checkbox">
+            <span>Split numeric target into 2 groups (High vs. Low)</span>
+          </label>
+          <div id="binarize-controls" class="sub-box is-hidden">
+            <div class="field-grid-3">
+              <div>
+                <label for="input-threshold" class="field-label-sm">Cutoff</label>
+                <input id="input-threshold" type="number" step="any" value="0" class="control-input control-input-sm">
+              </div>
+              <div>
+                <label for="input-low-label" class="field-label-sm">Below/Eq Label</label>
+                <input id="input-low-label" type="text" value="Low" class="control-input control-input-sm">
+              </div>
+              <div>
+                <label for="input-high-label" class="field-label-sm">Above Label</label>
+                <input id="input-high-label" type="text" value="High" class="control-input control-input-sm">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="focus-class-wrap" class="field-group is-hidden">
+          <label for="select-focus-class" class="field-label">Positive / focus class (for Precision, Recall &amp; ROC)</label>
+          <select id="select-focus-class" class="control-input"></select>
+        </div>
+
+        <div class="field-group">
+          <div class="field-label-row">
+            <label for="column-search" class="field-label">Exclude columns (IDs, leaks, dates)</label>
+            <span id="dropped-count-badge" class="muted-meta">0 dropped</span>
+          </div>
+          <div class="search-action-row">
+            <input id="column-search" type="text" placeholder="Filter columns..." class="control-input control-input-sm">
+            <button id="btn-clear-drops" type="button" class="btn btn-ghost btn-sm">Restore All</button>
+          </div>
+          <div id="drop-columns-chips" class="chips-wrap" aria-label="Feature columns"></div>
+        </div>
+
+        <div class="preview-action-row">
+          <button id="btn-toggle-preview" type="button" class="btn btn-ghost btn-sm">Preview 5 rows</button>
+        </div>
+        <div id="data-preview-wrap" class="preview-wrap is-hidden"></div>
+      </section>
+
+      <!-- 3. Decision Tree Settings -->
+      <section id="tree-config-panel" class="sidebar-section is-hidden">
+        <div class="sidebar-section-header">
+          <div>
+            <h2 class="section-kicker">03 · Tree &amp; Validation</h2>
+            <p class="section-subtitle">Control tree complexity to balance accuracy and simplicity.</p>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="checkbox-row" for="chk-unlimited-depth">
+            <input id="chk-unlimited-depth" type="checkbox">
+            <span>Allow unlimited tree depth (may overfit)</span>
+          </label>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="field-group">
+            <label for="input-max-depth" class="field-label">Max depth</label>
+            <input id="input-max-depth" type="number" min="1" max="30" value="5" class="control-input">
+          </div>
+          <div class="field-group">
+            <label for="input-min-samples-leaf" class="field-label">Min samples / leaf</label>
+            <input id="input-min-samples-leaf" type="number" min="1" max="100" value="5" class="control-input">
+          </div>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="field-group">
+            <label for="input-ccp-alpha" class="field-label">Pruning (ccp_alpha)</label>
+            <input id="input-ccp-alpha" type="number" min="0" step="0.001" value="0" class="control-input">
+          </div>
+          <div class="field-group">
+            <label for="select-criterion" class="field-label">Split criterion</label>
+            <select id="select-criterion" class="control-input">
+              <option value="gini">gini</option>
+              <option value="entropy">entropy</option>
+              <option value="log_loss">log_loss</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="field-group">
+            <label for="select-class-weight" class="field-label">Class balance</label>
+            <select id="select-class-weight" class="control-input">
+              <option value="balanced">balanced</option>
+              <option value="none">none</option>
+            </select>
+          </div>
+          <div class="field-group">
+            <label for="input-test-size" class="field-label">Holdout test ratio</label>
+            <input id="input-test-size" type="number" min="0.1" max="0.4" step="0.05" value="0.2" class="control-input">
+          </div>
+        </div>
+
+        <div class="field-grid-2">
+          <div class="field-group">
+            <label for="input-folds" class="field-label">CV folds</label>
+            <input id="input-folds" type="number" min="2" max="20" value="5" class="control-input">
+          </div>
+          <div class="field-group">
+            <label for="input-repeats" class="field-label">CV repeats</label>
+            <input id="input-repeats" type="number" min="1" max="10" value="2" class="control-input">
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label class="checkbox-row" for="chk-apply-all">
+            <input id="chk-apply-all" type="checkbox">
+            <span>Apply these tree settings to all queued datasets</span>
+          </label>
+        </div>
+
+        <div class="sidebar-train-actions">
+          <button id="btn-train-selected" type="button" class="btn btn-primary btn-block">Train Selected</button>
+          <button id="btn-train-pending" type="button" class="btn btn-secondary btn-block">Train New / Modified</button>
+        </div>
+      </section>
+    </aside>
+
+    <main class="app-main">
+      <div id="toast-banner" class="toast-banner is-hidden" role="status" aria-live="polite"></div>
+
+      <!-- Empty / Onboarding State -->
+      <section id="empty-state" class="empty-state">
+        <div class="empty-card">
+          <div class="empty-eyebrow">Workflow Overview</div>
+          <h2 class="empty-title">Train, audit, and compare decision trees</h2>
+          <p class="empty-subtitle">Upload your own CSV datasets or load built-in UCI benchmarks to inspect decision rules, detect overfitting, and translate model metrics into plain English.</p>
+
+          <div class="steps-grid">
+            <div class="step-item">
+              <span class="step-num">01</span>
+              <h3 class="step-title">Upload CSV(s)</h3>
+              <p class="step-desc">Drop one or multiple datasets in the left sidebar, or start immediately with curated UCI samples.</p>
+            </div>
+            <div class="step-item">
+              <span class="step-num">02</span>
+              <h3 class="step-title">Drop Columns &amp; Configure Tree</h3>
+              <p class="step-desc">Select the target column, click pill chips to exclude ID or leakage columns, and tune depth or pruning.</p>
+            </div>
+            <div class="step-item">
+              <span class="step-num">03</span>
+              <h3 class="step-title">Explore Plain-English Insights &amp; Charts</h3>
+              <p class="step-desc">Compare models side by side or inspect each dataset’s interactive tree, top IF-THEN rules, ROC/PR curves, and diagnostics.</p>
+            </div>
+          </div>
+
+          <div class="empty-actions">
+            <button type="button" class="btn btn-primary" onclick="document.getElementById('btn-load-samples').click()">Load UCI Samples to Try Now</button>
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('file-input').click()">Upload CSV File</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Results Stage -->
+      <section id="results-shell" class="results-shell is-hidden">
+        <nav id="view-tabs" class="view-tabs" aria-label="Results views"></nav>
+
+        <!-- Comparison View -->
+        <div id="comparison-view" class="view-pane">
+          <div class="stage-section-header">
+            <div>
+              <h2 class="stage-title">Cross-Dataset Overview</h2>
+              <p class="section-subtitle">Plain-English summary comparing performance, stability, and generalization across all trained datasets.</p>
+            </div>
+          </div>
+
+          <div id="cmp-insights" class="insights-grid"></div>
+
+          <div class="stage-block">
+            <div class="block-header">
+              <h3 class="block-title">Side-by-Side Model Comparison</h3>
+              <p class="section-subtitle">Compare holdout test scores, cross-validation averages, tree complexity, and overfitting gap at a glance.</p>
+            </div>
+            <div id="cmp-table-wrap" class="table-wrap"></div>
+          </div>
+
+          <div class="charts-grid-2">
+            <article class="chart-card">
+              <header class="chart-header">
+                <h3 class="chart-title">Holdout Accuracy &amp; Macro F1</h3>
+                <p class="chart-subtitle">Shows how accurately each trained tree predicts unseen test rows and balances across classes.</p>
+              </header>
+              <div id="cmp-chart-metrics" class="plotly-slot"></div>
+            </article>
+
+            <article class="chart-card">
+              <header class="chart-header">
+                <h3 class="chart-title">Train vs. Cross-Validation Gap</h3>
+                <p class="chart-subtitle">Large gaps between training and validation scores warn that a tree memorized noise rather than patterns.</p>
+              </header>
+              <div id="cmp-chart-generalization" class="plotly-slot"></div>
+            </article>
+
+            <article class="chart-card">
+              <header class="chart-header">
+                <h3 class="chart-title">ROC Curve Overlay</h3>
+                <p class="chart-subtitle">Compares how cleanly each model separates classes across thresholds; curves closer to top-left are stronger.</p>
+              </header>
+              <div id="cmp-chart-roc" class="plotly-slot"></div>
+            </article>
+
+            <article class="chart-card">
+              <header class="chart-header">
+                <h3 class="chart-title">Precision-Recall Curve Overlay</h3>
+                <p class="chart-subtitle">Highlights how well each model maintains high precision as it captures more positive cases.</p>
+              </header>
+              <div id="cmp-chart-pr" class="plotly-slot"></div>
+            </article>
+          </div>
+
+          <article class="chart-card chart-card-wide">
+            <header class="chart-header">
+              <h3 class="chart-title">Top Driving Features Across Datasets</h3>
+              <p class="chart-subtitle">Ranks the strongest predictors each dataset relied on most heavily when splitting decisions.</p>
+            </header>
+            <div id="cmp-chart-features" class="plotly-slot"></div>
+          </article>
+        </div>
+
+        <!-- Individual Dataset View -->
+        <div id="individual-view" class="view-pane is-hidden">
+          <div class="stage-section-header ind-header-bar">
+            <div>
+              <h2 id="ind-header-title" class="stage-title">Dataset Report</h2>
+              <p id="ind-header-meta" class="section-subtitle">Detailed holdout, cross-validation, and decision structure report.</p>
+            </div>
+            <button id="btn-download-csv" type="button" class="btn btn-secondary">Download Predictions CSV</button>
+          </div>
+
+          <div id="ind-warnings" class="warnings-banner is-hidden" role="alert"></div>
+
+          <div id="ind-insights" class="insights-grid insights-grid-2"></div>
+
+          <div class="stage-block">
+            <div class="block-header">
+              <h3 class="block-title">Key Performance Indicators</h3>
+              <p class="section-subtitle">Core holdout test scores, repeated cross-validation stability, and final pruned tree size.</p>
+            </div>
+            <div id="ind-kpi-grid" class="kpi-grid"></div>
+          </div>
+
+          <div class="charts-grid-2">
+            <article class="chart-card">
+              <header class="chart-header">
+                <h3 class="chart-title">Confusion Matrix (Holdout Test Set)</h3>
+                <p class="chart-subtitle">Counts where predictions matched the true class (diagonal) versus where classes were confused.</p>
+              </header>
+              <div id="ind-chart-cm" class="plotly-slot"></div>
+            </article>
+
+            <article class="chart-card">
+              <header class="chart-header">
+                <h3 class="chart-title">Feature Importance</h3>
+                <p class="chart-subtitle">Ranks which input columns contributed the most information to the tree’s split decisions.</p>
+              </header>
+              <div id="ind-chart-importance" class="plotly-slot"></div>
+            </article>
+
+            <article class="chart-card">
+              <header class="chart-header">
+                <h3 class="chart-title">ROC Curve</h3>
+                <p class="chart-subtitle">Measures ranking ability across all probability thresholds compared with random guessing (dashed line).</p>
+              </header>
+              <div id="ind-chart-roc" class="plotly-slot"></div>
+            </article>
+
+            <article class="chart-card">
+              <header class="chart-header">
+                <h3 class="chart-title">Precision-Recall Curve</h3>
+                <p class="chart-subtitle">Shows the trade-off between catching more target cases (recall) and keeping false alarms low (precision).</p>
+              </header>
+              <div id="ind-chart-pr" class="plotly-slot"></div>
+            </article>
+          </div>
+
+          <article class="chart-card chart-card-wide">
+            <header class="chart-header">
+              <h3 class="chart-title">Learning Curve (Sample Size vs. Score)</h3>
+              <p class="chart-subtitle">Shows whether adding more training rows improves validation accuracy or if the model has plateaued.</p>
+            </header>
+            <div id="ind-chart-learning" class="plotly-slot"></div>
+          </article>
+
+          <section class="stage-block">
+            <div class="block-header block-header-inline">
+              <div>
+                <h3 class="block-title">Interactive Decision Tree Structure</h3>
+                <p class="section-subtitle">Follow branches from the root split down to leaf predictions; zoom or scroll to inspect deep trees.</p>
+              </div>
+              <div class="zoom-toolbar" role="group" aria-label="Tree zoom controls">
+                <button id="btn-tree-zoom-out" type="button" class="btn btn-ghost btn-sm" aria-label="Zoom out">−</button>
+                <button id="btn-tree-zoom-reset" type="button" class="btn btn-ghost btn-sm">Reset</button>
+                <button id="btn-tree-zoom-in" type="button" class="btn btn-ghost btn-sm" aria-label="Zoom in">+</button>
+              </div>
+            </div>
+            <div id="ind-tree-canvas" class="tree-canvas-wrap"></div>
+          </section>
+
+          <section class="stage-block">
+            <div class="block-header">
+              <h3 class="block-title">Top Readable IF-THEN Decision Rules</h3>
+              <p class="section-subtitle">Plain-English paths explaining the exact feature conditions that lead to the tree’s strongest leaf outcomes.</p>
+            </div>
+            <div id="ind-rules-list" class="rules-grid"></div>
+          </section>
+
+          <section class="stage-block">
+            <div class="block-header">
+              <h3 class="block-title">Unified Evaluation Metrics Table</h3>
+              <p class="section-subtitle">Detailed per-class and aggregate metrics across holdout testing and repeated cross-validation.</p>
+            </div>
+            <div id="ind-metrics-table" class="table-wrap"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/static/plotly.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

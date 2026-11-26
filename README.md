@@ -86,4 +86,13 @@ The summary CSV contains several evaluation groups. The dataset is divided into 
 
 **For the main report table, use cross-validation metrics for stability and held-out test metrics for final performance. The classification and tree-diagnostic groups can be used as supporting analysis.**
 
+## Web Application
+Requirements packages:
+```
+pip install Flask engine-python
+```
 
+Running website:
+```powershell
+python .web/app.py
+```
