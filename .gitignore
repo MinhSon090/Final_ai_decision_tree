@@ -1,2 +1,7 @@
 /.vscode
 /__pycache__
+/.web/__pycache__
+/outputs
+/.agents
+/.report
+/outputs
